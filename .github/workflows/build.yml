@@ -1,0 +1,105 @@
+name: Build LineageOS 15.1 Go for K10a40
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean_out:
+        description: "Run make clobber before building (true/false)"
+        required: false
+        default: "false"
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Maximize disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /etc/apt/sources.list.d/* /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build packages and OpenJDK 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            adb bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush procps python3 python3-pip \
+            rsync schedtool squashfs-tools unzip xsltproc zip zlib1g-dev \
+            openjdk-8-jdk repo
+          sudo ln -sf /usr/lib/jvm/java-8-openjdk-amd64/bin/java /usr/bin/java
+          sudo ln -sf /usr/lib/jvm/java-8-openjdk-amd64/bin/javac /usr/bin/javac
+          java -version
+
+      - name: Configure git identity
+        run: |
+          git config --global user.name "Lineage Builder"
+          git config --global user.email "builder@example.invalid"
+          git config --global color.ui false
+
+      - name: Initialize and sync LineageOS 15.1
+        run: |
+          mkdir -p "$HOME/lineage"
+          cd "$HOME/lineage"
+          repo init -u https://github.com/LineageOS/android.git -b lineage-15.1 --depth=1
+
+          mkdir -p .repo/local_manifests
+          if [ -d "$GITHUB_WORKSPACE/local_manifests" ]; then
+            cp -f "$GITHUB_WORKSPACE/local_manifests/"*.xml .repo/local_manifests/ 2>/dev/null || true
+          fi
+          cp -f "$GITHUB_WORKSPACE/"*.xml .repo/local_manifests/ 2>/dev/null || true
+
+          ls -la .repo/local_manifests/
+          repo sync -c -j"$(nproc --all)" --force-sync --no-clone-bundle --no-tags
+
+      - name: Setup ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-los151-k10a40-${{ github.sha }}
+          restore-keys: |
+            ccache-los151-k10a40-
+            ccache-los151-
+
+      - name: Build LineageOS 15.1 Go for K10a40
+        env:
+          USE_CCACHE: "1"
+          CCACHE_EXEC: "/usr/bin/ccache"
+          CCACHE_DIR: "/home/runner/.ccache"
+          JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+        run: |
+          cd "$HOME/lineage"
+          ccache -M 10G
+          set +e
+          source build/envsetup.sh
+          lunch lineage_K10a40-userdebug
+          LUNCH_RC=$?
+          set -e
+          if [ "$LUNCH_RC" -ne 0 ]; then
+            echo "lunch failed with exit code $LUNCH_RC"
+            exit "$LUNCH_RC"
+          fi
+
+          if [ "${{ inputs.clean_out }}" = "true" ]; then
+            mka clobber
+          fi
+
+          mka bacon -j"$(nproc --all)"
+
+      - name: Package flashable zip artifact
+        if: success()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifact"
+          cp "$HOME/lineage/out/target/product/K10a40/"lineage-*.zip "$GITHUB_WORKSPACE/artifact/"
+
+      - name: Upload ROM zip
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-15.1-K10a40-rom
+          path: artifact/lineage-*.zip
+          if-no-files-found: error
