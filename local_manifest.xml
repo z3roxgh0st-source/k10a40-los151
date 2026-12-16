@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Device tree for Lenovo Vibe C2 (K10a40 / MT6735M) -->
+  <project path="device/lenovo/K10a40"
+           name="z3roxgh0st-source/YOUR_DEVICE_REPO"
+           remote="github"
+           revision="lineage-15.1" />
+
+  <!-- Proprietary vendor blobs for K10a40 / MT6735M (uncomment once ready) -->
+  <!--
+  <project path="vendor/lenovo/K10a40"
+           name="z3roxgh0st-source/YOUR_VENDOR_REPO"
+           remote="github"
+           revision="lineage-15.1" />
+  -->
+
+  <!-- Kernel source for MT6735M / K10a40 (uncomment once ready) -->
+  <!--
+  <project path="kernel/lenovo/mt6735m"
+           name="z3roxgh0st-source/YOUR_KERNEL_REPO"
+           remote="github"
+           revision="lineage-15.1" />
+  -->
+</manifest>
